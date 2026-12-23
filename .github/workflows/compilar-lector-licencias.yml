@@ -1,0 +1,40 @@
+name: Compilar LectorLicencias.exe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Build executable
+        shell: pwsh
+        run: .\compilar_exe.ps1
+
+      - name: Upload executable
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LectorLicencias-exe
+          path: dist/LectorLicencias.exe
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compilar-log
+          path: compilar_log.txt
+          if-no-files-found: ignore
