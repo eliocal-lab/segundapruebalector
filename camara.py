@@ -1,7 +1,6 @@
 """
 camara.py - Conexión a NVR / cámaras IP Hikvision.
-  RTSP:  rtsp://usuario:clave@IP:554/Streaming/Channels/101  (101 = canal 1 principal, 102 = substream;
-         en NVR: canal 5 -> 501, canal 12 -> 1201)
+  RTSP:  rtsp://usuario:clave@IP:554/Streaming/Channels/101  (101 = canal 1 principal, 102 = substream)
   ISAPI: foto JPG en resolución completa (ruta directa o por proxy del NVR).
 """
 import os
@@ -46,7 +45,7 @@ def snapshot_isapi(cam, timeout=5):
         return None
     clave = (cam["ip"], cam.get("canal"))
     urls = urls_snapshot(cam)
-    if clave in _url_buena:  # probar primero la que ya funcionó
+    if clave in _url_buena:
         urls = [_url_buena[clave]] + [u for u in urls if u != _url_buena[clave]]
     for url in urls:
         for auth in (HTTPDigestAuth, HTTPBasicAuth):
@@ -63,7 +62,6 @@ def snapshot_isapi(cam, timeout=5):
 
 
 def probar_conexion(cam):
-    """(ok, mensaje, cuadro) para el botón 'Probar conexión'."""
     cap = cv2.VideoCapture(cam.get("archivo") or url_rtsp(cam), cv2.CAP_FFMPEG)
     ok, frame = cap.read() if cap.isOpened() else (False, None)
     cap.release()

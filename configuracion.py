@@ -8,18 +8,22 @@ from rutas import dato
 PREDETERMINADA = {
     "camaras": [
         {"nombre": "Punto 1", "ip": "192.168.1.64", "puerto_rtsp": 554, "puerto_http": 80,
-         "usuario": "admin", "contrasena": "", "canal": 1, "stream": "principal", "activa": True},
+         "usuario": "admin", "contrasena": "", "canal": 1, "stream": "principal", "activa": True, "zona": None},
         {"nombre": "Punto 2", "ip": "192.168.1.64", "puerto_rtsp": 554, "puerto_http": 80,
-         "usuario": "admin", "contrasena": "", "canal": 2, "stream": "principal", "activa": True},
+         "usuario": "admin", "contrasena": "", "canal": 2, "stream": "principal", "activa": True, "zona": None},
     ],
     "tesseract_cmd": "",
     "idioma_ocr": "spa+eng",
     "usar_snapshot_isapi": True,
     "captura_automatica": True,
-    "segundos_estable": 1.5,
-    "segundos_entre_capturas": 8,
-    "nitidez_minima": 60,
+    "segundos_estable": 1.2,
+    "umbral_movimiento": 3.0,
+    "umbral_cambio": 6.0,
+    "umbral_contenido": 0.02,
+    "nitidez_minima": 25,
     "minutos_duplicado": 5,
+    "mostrar_diagnostico": False,
+    "plantilla": {},
 }
 
 
@@ -37,6 +41,9 @@ def cargar():
             pass
     for cam in cfg["camaras"]:
         cam.setdefault("activa", True)
+        cam.setdefault("zona", None)
+    if cfg.get("nitidez_minima", 25) > 40:
+        cfg["nitidez_minima"] = 25
     return cfg
 
 
@@ -47,3 +54,10 @@ def guardar(cfg):
 
 def configurada(cfg):
     return any(c.get("contrasena") or c.get("archivo") for c in cfg["camaras"])
+
+
+def sin_contrasenas(cfg):
+    c = copy.deepcopy(cfg)
+    for cam in c["camaras"]:
+        cam["contrasena"] = "****" if cam.get("contrasena") else ""
+    return c

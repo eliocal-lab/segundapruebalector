@@ -43,7 +43,6 @@ def dato(*partes):
 
 
 def _rutas_registro():
-    """Ubicación de Tesseract según el registro de Windows (instalación por usuario o global)."""
     rutas = []
     if os.name != "nt":
         return rutas
@@ -62,7 +61,6 @@ def _rutas_registro():
 
 
 def tesseract_funciona(exe, tessdata=None):
-    """Ejecuta 'tesseract --version' para confirmar que el programa realmente corre (DLLs completas)."""
     try:
         env = dict(os.environ)
         if tessdata:
@@ -77,21 +75,18 @@ def tesseract_funciona(exe, tessdata=None):
 
 def candidatos_tesseract(ruta_config=None):
     exe = "tesseract.exe" if os.name == "nt" else "tesseract"
-    lista = [(recurso("tesseract", exe), recurso("tesseract", "tessdata"))]          # incluido en el .exe
-    lista.append((os.path.join(carpeta_programa(), "tesseract", exe),
-                  os.path.join(carpeta_programa(), "tesseract", "tessdata")))       # carpeta junto al .exe
+    lista = [(recurso("tesseract", exe), recurso("tesseract", "tessdata")),
+             (os.path.join(carpeta_programa(), "tesseract", exe), os.path.join(carpeta_programa(), "tesseract", "tessdata"))]
     otros = [ruta_config,
              os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Tesseract-OCR", "tesseract.exe"),
              os.path.join(os.environ.get("LOCALAPPDATA", ""), "Tesseract-OCR", "tesseract.exe"),
-             r"C:\Program Files\Tesseract-OCR\tesseract.exe",
-             r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+             r"C:\Program Files\Tesseract-OCR\tesseract.exe", r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
              *_rutas_registro(), shutil.which("tesseract")]
     lista += [(o, None) for o in otros if o]
     return lista
 
 
 def buscar_tesseract(ruta_config=None):
-    """(ruta_tesseract, carpeta_tessdata) del primer Tesseract que exista y funcione; (None, None) si no hay."""
     vistos = set()
     for exe, tessdata in candidatos_tesseract(ruta_config):
         if not exe or exe in vistos or not os.path.isfile(exe):

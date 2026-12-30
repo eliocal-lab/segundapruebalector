@@ -2,4 +2,3 @@ Solo si la compilación automática no logra descargar Tesseract:
 1. Entre a https://github.com/tesseract-ocr/tesseract/releases
 2. En la versión más reciente abra "Assets" y descargue  tesseract-ocr-w64-setup-....exe
 3. Coloque ese archivo dentro de ESTA carpeta y vuelva a ejecutar COMPILAR.bat
-(También puede copiar aquí una carpeta Tesseract-OCR completa: tesseract.exe + DLLs + tessdata)

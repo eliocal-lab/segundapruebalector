@@ -1,12 +1,7 @@
 ﻿# =====================================================================================
-#  compilar_exe.ps1  v1.2.1 - Genera LectorLicencias.exe (un solo archivo) con Tesseract OCR + Español
-#
-#  Fuentes de Tesseract, en este orden (usa la primera que funcione):
-#    1. Carpeta "tesseract_manual" (aquí puede poner tesseract.exe o el instalador .exe a mano)
-#    2. Tesseract ya instalado en esta PC
-#    3. Instalador oficial de github.com/tesseract-ocr/tesseract (Releases, Windows 64 bits)
-#    4. Instalador de UB Mannheim (github.com/UB-Mannheim/tesseract)
-#    5. winget / Chocolatey
+#  compilar_exe.ps1  v1.4 - Genera LectorLicencias.exe (un solo archivo) con Tesseract OCR + Español
+#  Fuentes de Tesseract (usa la primera que funcione): carpeta "tesseract_manual", Tesseract ya instalado,
+#  instalador oficial de github.com/tesseract-ocr/tesseract, UB Mannheim, winget/Chocolatey.
 #  Todo queda registrado en compilar_log.txt
 # =====================================================================================
 param([string]$CarpetaOriginal = "")
@@ -15,8 +10,6 @@ $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Set-Location $PSScriptRoot
 
-# ---------- 0. Rutas con espacios, tildes o guiones especiales rompen instaladores y PyInstaller:
-#               se copia el proyecto a C:\LectorLicencias_compilar y se compila allí.
 if ($PSScriptRoot -match '[^A-Za-z0-9_\\:\.\-]') {
     $corta = Join-Path $env:SystemDrive "LectorLicencias_compilar"
     Write-Host "La carpeta actual tiene espacios o caracteres especiales:" -ForegroundColor Yellow
@@ -31,7 +24,6 @@ if ($PSScriptRoot -match '[^A-Za-z0-9_\\:\.\-]') {
 }
 
 Start-Transcript -Path (Join-Path $PSScriptRoot "compilar_log.txt") -Force | Out-Null
-# Ejecuta programas externos sin que sus mensajes en stderr (pip, PyInstaller) se tomen como error
 function Nativo([scriptblock]$bloque) {
     $previo = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     try { & $bloque } finally { $ErrorActionPreference = $previo }
@@ -67,13 +59,11 @@ function Probar-Tesseract($exe, $tessdata = $null) {
 }
 
 function Url-Instalador($repo) {
-    # a) API de GitHub
     try {
         $rel = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers $GH -TimeoutSec 60
         $a = $rel.assets | Where-Object { $_.name -match 'w64-setup.*\.exe$' } | Select-Object -First 1
         if ($a) { return $a.browser_download_url }
     } catch { Info "API de GitHub ($repo) no disponible: $($_.Exception.Message)" }
-    # b) Página de la última versión (sin API, sin límite de consultas)
     try {
         $r = Invoke-WebRequest "https://github.com/$repo/releases/latest" -Headers $UA -UseBasicParsing -MaximumRedirection 5
         $tag = ($r.BaseResponse.ResponseUri.AbsoluteUri, $r.BaseResponse.RequestMessage.RequestUri.AbsoluteUri |
@@ -107,7 +97,7 @@ function Buscar-Instalado {
                "$env:LOCALAPPDATA\Programs\Tesseract-OCR", "$env:LOCALAPPDATA\Tesseract-OCR",
                "$env:SystemDrive\LL_tesseract_tmp")
     foreach ($k in "HKCU:\Software\Tesseract-OCR", "HKLM:\Software\Tesseract-OCR", "HKLM:\Software\WOW6432Node\Tesseract-OCR") {
-        try { $lista += (Get-ItemProperty $k -ErrorAction Stop).InstallDir } catch {}
+        if (Test-Path $k) { try { $lista += (Get-ItemProperty $k).InstallDir } catch {} }
     }
     $cmd = Get-Command tesseract -ErrorAction SilentlyContinue
     if ($cmd) { $lista += (Split-Path $cmd.Source) }
@@ -116,7 +106,6 @@ function Buscar-Instalado {
 }
 
 try {
-# ---------- 1. Python y librerías
 Paso "1/5 Preparando Python"
 $pyExe = $null
 if (Get-Command py -ErrorAction SilentlyContinue) {
@@ -138,8 +127,7 @@ Info "Python: $pyExe  ($infoPy)"
 if ("$infoPy" -notmatch "64 bits") { throw "Se necesita Python de 64 bits." }
 Nativo { & $pyExe -c "import tkinter; tkinter.Tcl()" 2>$null }
 if ($LASTEXITCODE -ne 0) {
-    throw ("Este Python no tiene Tkinter (la interfaz). Reinstale Python desde python.org con " +
-           "'Modify' y marque 'tcl/tk and IDLE'.")
+    throw "Este Python no tiene Tkinter (la interfaz). Reinstale Python con 'Modify' y marque 'tcl/tk and IDLE'."
 }
 if (Test-Path ".venv_build\Scripts\python.exe") {
     $venvVer = Nativo { & ".venv_build\Scripts\python.exe" -c "import sys; print(sys.version.split()[0])" 2>$null }
@@ -152,10 +140,8 @@ Nativo { & $vpy -m pip install --upgrade pip --quiet --disable-pip-version-check
 Nativo { & $vpy -m pip install -r requirements.txt pyinstaller --quiet --disable-pip-version-check }
 if ($LASTEXITCODE -ne 0) { throw "Falló la instalación de librerías de Python" }
 
-# ---------- 2. Conseguir Tesseract
 Paso "2/5 Obteniendo Tesseract OCR"
 $origen = $null
-# 2.1 Manual
 if (Test-Path "tesseract_manual") {
     if (Probar-Tesseract "tesseract_manual\tesseract.exe") { $origen = (Resolve-Path "tesseract_manual").Path }
     else {
@@ -163,9 +149,7 @@ if (Test-Path "tesseract_manual") {
         if ($inst) { Info "Usando instalador manual: $($inst.Name)"; $origen = Instalar-Desde $inst.FullName }
     }
 }
-# 2.2 Ya instalado
 if (-not $origen) { $origen = Buscar-Instalado; if ($origen) { Info "Ya instalado en: $origen" } }
-# 2.3 / 2.4 Descarga desde GitHub (oficial y UB Mannheim)
 if (-not $origen) {
     $urls = @()
     foreach ($repo in "tesseract-ocr/tesseract", "UB-Mannheim/tesseract") {
@@ -183,7 +167,6 @@ if (-not $origen) {
         }
     }
 }
-# 2.5 winget / choco
 if (-not $origen -and (Get-Command winget -ErrorAction SilentlyContinue)) {
     foreach ($id in "tesseract-ocr.tesseract", "UB-Mannheim.TesseractOCR") {
         Info "Probando winget: $id"
@@ -198,17 +181,14 @@ if (-not $origen -and (Get-Command choco -ErrorAction SilentlyContinue)) {
     $origen = Buscar-Instalado
 }
 if (-not $origen) {
-    throw ("No se pudo obtener Tesseract automáticamente. Solución: descargue el instalador " +
-           "'tesseract-ocr-w64-setup-....exe' desde https://github.com/tesseract-ocr/tesseract/releases " +
-           "(sección Assets), colóquelo en la carpeta 'tesseract_manual' de este proyecto y vuelva a compilar.")
+    throw ("No se pudo obtener Tesseract automáticamente. Descargue 'tesseract-ocr-w64-setup-....exe' desde " +
+           "https://github.com/tesseract-ocr/tesseract/releases (Assets), colóquelo en 'tesseract_manual' y vuelva a compilar.")
 }
 Info "Tesseract de origen: $origen"
 
-# ---------- 3. Carpeta 'tesseract' para incluir en el .exe
 Paso "3/5 Preparando Tesseract + idioma Español"
 if (Test-Path "tesseract") { Remove-Item "tesseract" -Recurse -Force }
 Copy-Item $origen "tesseract" -Recurse
-# Quitar lo que no se usa para que el .exe pese menos
 Get-ChildItem "tesseract" -File | Where-Object {
     ($_.Extension -eq ".exe" -and $_.Name -ne "tesseract.exe") -or $_.Extension -in ".html", ".txt", ".md", ".log"
 } | Remove-Item -Force
@@ -218,8 +198,6 @@ Get-ChildItem "tesseract\tessdata" -Filter *.traineddata -Recurse |
     Where-Object { $_.BaseName -notin "eng", "spa", "osd" } | Remove-Item -Force
 Get-ChildItem "tesseract\tessdata" -Directory | Where-Object { $_.Name -notin "configs", "tessconfigs" } |
     Remove-Item -Recurse -Force
-
-# Modelos de idioma (github.com/tesseract-ocr/tessdata_best = máxima precisión)
 foreach ($l in "spa", "eng") {
     $f = "tesseract\tessdata\$l.traineddata"
     if (-not (Test-Path $f)) {
@@ -243,16 +221,14 @@ if (-not (Test-Path "tesseract\tessdata\eng.traineddata") -and -not (Test-Path "
 }
 Info ("Tamaño de Tesseract incluido: {0:N0} MB" -f ((Get-ChildItem tesseract -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
 
-# ---------- 4. PyInstaller -> un solo .exe
 Paso "4/5 Compilando LectorLicencias.exe (puede tardar 5-15 minutos)"
 foreach ($d in "build", "dist") { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
 Nativo { & $vpy -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name "LectorLicencias" --icon "icono.ico" --splash "splash.png" `
     --add-data "tesseract;tesseract" --add-data "icono.ico;." --add-data "ejemplo_licencia_prueba.jpg;." `
-    --collect-submodules "openpyxl" main.py }
+    --hidden-import "selector" --collect-submodules "openpyxl" main.py }
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller falló (ver arriba)" }
 
-# ---------- 5. Autoprueba: el .exe lee una licencia de ejemplo usando SU Tesseract interno
 Paso "5/5 Verificando el .exe"
 Remove-Item Env:TESSDATA_PREFIX -ErrorAction SilentlyContinue
 $p = Start-Process ".\dist\LectorLicencias.exe" -ArgumentList "--autoprueba" -Wait -PassThru

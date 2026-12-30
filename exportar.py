@@ -6,12 +6,13 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 COLUMNAS = [("ID", "id", 7), ("Fecha y hora de registro", "fecha_hora", 20), ("Punto de registro", "punto", 20),
-            ("Nombre", "nombre", 34), ("CUI", "cui", 18), ("No. de licencia", "numero_licencia", 18),
-            ("Tipo", "tipo", 7), ("Fecha de emisión", "fecha_emision", 14),
-            ("Fecha de vencimiento", "fecha_vencimiento", 14), ("Fecha de nacimiento", "fecha_nacimiento", 14),
+            ("Nombre", "nombre", 34), ("CUI / No. de licencia", "cui", 18), ("No. de documento", "numero_documento", 14),
+            ("Tipo", "tipo", 7), ("Fecha de vencimiento", "fecha_vencimiento", 14),
+            ("Fecha de emisión", "fecha_emision", 14), ("Fecha de nacimiento", "fecha_nacimiento", 14),
             ("Estado", "estado", 11), ("Corregido manualmente", "editado", 12),
             ("Observaciones", "observaciones", 40), ("Confianza OCR (%)", "confianza_ocr", 11), ("Foto", "foto", 40)]
 FECHAS = {"fecha_emision", "fecha_vencimiento", "fecha_nacimiento"}
+COL_VENCIMIENTO = [c[1] for c in COLUMNAS].index("fecha_vencimiento") + 1
 
 
 def _fecha(v):
@@ -63,7 +64,7 @@ def exportar_excel(registros, ruta, filtros_texto=""):
             if r.get("estado") == "REVISAR":
                 c.fill = amarillo
         if "VENCIDA" in (r.get("observaciones") or ""):
-            ws.cell(row=i, column=9).font = Font(color="C00000", bold=True)
+            ws.cell(row=i, column=COL_VENCIMIENTO).font = Font(color="C00000", bold=True)
     ws.auto_filter.ref = f"A{fe}:{get_column_letter(len(COLUMNAS))}{fe + max(len(registros), 1)}"
     ws.freeze_panes = ws.cell(row=fe + 1, column=1)
     wb.save(ruta)
